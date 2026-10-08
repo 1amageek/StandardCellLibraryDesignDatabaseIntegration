@@ -27,8 +27,8 @@ let package = Package(
             exactVersion: "26.812.0"
         ),
         .package(url: "https://github.com/1amageek/DesignDatabase.git", revision: "78f1c2e28e804e7c750014827e9f18c88c2272e3"),
-        .package(url: "https://github.com/1amageek/PDKKit.git", revision: "7b7435ba28cd7eaf7a3535b9612e08aa4032119a"),
-        .package(url: "https://github.com/1amageek/PDKDesignDatabaseIntegration.git", revision: "68aa8ba4c109f4a16c75a4759cf6d375e1224778"),
+        .package(url: "https://github.com/1amageek/PDKKit.git", revision: "06212417a47d8dec4a3c541a0612a1ac08e66b45"),
+        .package(url: "https://github.com/1amageek/PDKDesignDatabaseIntegration.git", revision: "51518f4100bb4b6f739c01d6c324fc1a4c0c6523"),
         .package(
             url: "https://github.com/1amageek/database-kit.git",
             exact: "26.0809.4"
