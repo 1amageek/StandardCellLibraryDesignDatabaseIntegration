@@ -22,10 +22,10 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/CircuiteFoundation.git", revision: "ae88104c556f5802819713ed741f5b2fffffc2d9"),
-        .package(url: "https://github.com/1amageek/DesignDatabase.git", revision: "a40435415a690ae515e0a65150b1e612fe0a4847"),
-        .package(url: "https://github.com/1amageek/PDKKit.git", revision: "d827034e21b581443e52d7f6bb961b023ee26189"),
-        .package(url: "https://github.com/1amageek/PDKDesignDatabaseIntegration.git", revision: "488d06ac4c7f5088cce1235fc2bd9f006ad740de"),
+        .package(url: "https://github.com/1amageek/CircuiteFoundation.git", revision: "c952ac5ebe3c21bf0cbd6d6ac239130efd732b3a"),
+        .package(url: "https://github.com/1amageek/DesignDatabase.git", revision: "711d92a028689b983d082ca5030608e6caa81650"),
+        .package(url: "https://github.com/1amageek/PDKKit.git", revision: "9dc4d40931e7c9f8172fa09353fe2f3abe5c0233"),
+        .package(url: "https://github.com/1amageek/PDKDesignDatabaseIntegration.git", revision: "70c8390910007c1e37df9167f402faddb457d95a"),
         .package(
             url: "https://github.com/1amageek/database-kit.git",
             exact: "26.0809.4"
