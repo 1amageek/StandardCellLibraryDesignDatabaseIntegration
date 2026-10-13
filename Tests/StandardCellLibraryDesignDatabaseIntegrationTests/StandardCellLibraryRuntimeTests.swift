@@ -15,12 +15,35 @@ import Testing
 
 @Suite("Standard-cell library DesignDatabase runtime")
 struct StandardCellLibraryRuntimeTests {
-    @Test("PDK-bound library round-trips and becomes stale after a PDK root change")
+    @Test("PDK-bound library round-trips and becomes stale after a PDK root change", .timeLimit(.minutes(1)))
     func exactPDKBindingAndInvalidation() async throws {
         let fixture = try makeLibraryFixture()
-        let harness = try await makeHarness()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("standard-cell-runtime-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager.default.removeItem(at: directory) }
+            catch { Issue.record("The SQLite fixture could not remove its directory: \(error)") }
+        }
+        let containers = StandardCellSQLiteTestContainerProvider(
+            path: directory.appendingPathComponent("database.sqlite").path
+        )
+        let authorizer = StandardCellReadTestAuthorizer()
+        let harness = try await makeHarness(containerProvider: containers, authorizer: authorizer)
         let handle = harness.handle
+        defer {
+            _ = await handle.close()
+            _ = await harness.provider.close()
+        }
         let genesis = handle.genesisRevision
+        let closedGenesis = try await handle.openSnapshot(at: genesis)
+        #expect(await closedGenesis.close() == .closed)
+        do {
+            _ = try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(
+                from: closedGenesis, budget: StandardCellLibraryReadBudget()
+            )
+            Issue.record("A closed absent library facet returned successful state.")
+        } catch DesignDatabaseRuntimeReadError.snapshotClosed {}
 
         let pdkReceipt = try await commitPDK(
             fixture.pdk,
@@ -81,6 +104,7 @@ struct StandardCellLibraryRuntimeTests {
         let currentSnapshot = try await handle.openSnapshot(
             at: libraryReceipt.candidateRevision
         )
+        defer { _ = await currentSnapshot.close() }
         let currentPDK = try await PDKDesignDatabaseSnapshotReader().readProcess(
             from: currentSnapshot,
             budget: PDKDatabaseReadBudget()
@@ -94,6 +118,57 @@ struct StandardCellLibraryRuntimeTests {
         #expect(currentLibrary.library == library)
         #expect(currentLibrary.invalidation == nil)
         #expect(currentLibrary.isSemanticallyCurrent)
+        let document = try StandardCellLibraryCanonicalDocument(state: library)
+        let exactBudget = try StandardCellLibraryReadBudget(maximumDocumentByteCount: document.canonicalData.count)
+        #expect(try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(
+            from: currentSnapshot, budget: exactBudget
+        ) == currentLibrary)
+        do {
+            _ = try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(
+                from: currentSnapshot,
+                budget: StandardCellLibraryReadBudget(maximumDocumentByteCount: document.canonicalData.count - 1)
+            )
+            Issue.record("Library bytes exceeded the caller limit.")
+        } catch StandardCellLibraryReadError.documentByteBudgetExceeded {}
+        let originalPage = try #require(document.pages.first)
+        #expect(document.pages.count == 1)
+        var corruptPage = originalPage
+        corruptPage.documentByteCount = UInt64.max
+        try await containers.rewriteLibraryPage(corruptPage)
+        do {
+            _ = try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(from: currentSnapshot, budget: exactBudget)
+            Issue.record("Unbounded library metadata reached buffer reservation.")
+        } catch StandardCellLibraryReadError.documentByteBudgetExceeded {}
+        corruptPage.documentByteCount = 1
+        try await containers.rewriteLibraryPage(corruptPage)
+        do {
+            _ = try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(
+                from: currentSnapshot, budget: StandardCellLibraryReadBudget(maximumDocumentByteCount: 1)
+            )
+            Issue.record("Returned library payload exceeded cumulative admission.")
+        } catch StandardCellLibraryReadError.documentByteBudgetExceeded {}
+        corruptPage = originalPage
+        corruptPage.documentByteCount -= 1
+        try await containers.rewriteLibraryPage(corruptPage)
+        do {
+            _ = try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(from: currentSnapshot, budget: exactBudget)
+            Issue.record("Declared library bytes did not match the complete payload.")
+        } catch StandardCellLibraryReadError.byteCountMismatch {}
+        corruptPage = originalPage
+        corruptPage.payload = ByteString(repeating: 0, count: originalPage.payload.count)
+        try await containers.rewriteLibraryPage(corruptPage)
+        do {
+            _ = try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(from: currentSnapshot, budget: exactBudget)
+            Issue.record("Library payload corruption passed the exact facet root.")
+        } catch StandardCellLibraryReadError.facetRootMismatch {}
+        corruptPage = originalPage
+        corruptPage.ordinal = 1
+        try await containers.rewriteLibraryPage(corruptPage)
+        do {
+            _ = try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(from: currentSnapshot, budget: exactBudget)
+            Issue.record("Noncontiguous library pages were accepted.")
+        } catch StandardCellLibraryReadError.nonContiguousPages {}
+        try await containers.rewriteLibraryPage(originalPage)
         #expect(await currentSnapshot.close() == .closed)
 
         var changedManifest = try fixture.pdk.validationManifest()
@@ -125,6 +200,7 @@ struct StandardCellLibraryRuntimeTests {
         let staleSnapshot = try await handle.openSnapshot(
             at: changedPDKReceipt.candidateRevision
         )
+        defer { _ = await staleSnapshot.close() }
         let staleState = try await StandardCellLibraryDesignDatabaseSnapshotReader()
             .readState(
                 from: staleSnapshot,
@@ -185,13 +261,65 @@ struct StandardCellLibraryRuntimeTests {
             Issue.record("The in-memory stale standard-cell outcome was unknown.")
         }
         #expect(try await handle.resolve(.named(.main)) == genesis)
+        let operation = try DesignDatabaseOperationID(rawValue: "retain-standard-library")
+        let claimID = try DesignRevisionRetentionID(rawValue: "exact-standard-library")
+        let reason = try DesignRevisionRetentionReason(rawValue: "domain-input")
+        let request = DesignRevisionRetentionRequest(
+            operationID: operation, claimID: claimID, revision: libraryReceipt.candidateRevision,
+            reason: reason, evidenceDigest: document.facetRootDigest,
+            requestDigest: try DesignRevisionRetentionDigest.retainingRequest(
+                operationID: operation, claimID: claimID, revision: libraryReceipt.candidateRevision,
+                reason: reason, evidenceDigest: document.facetRootDigest, using: SHA256ContentDigester()
+            )
+        )
+        guard case .applied = try await handle.retain(request) else {
+            throw StandardCellRuntimeTestFailure("The exact library retention was not applied.")
+        }
         #expect(await handle.close() == .closed)
         #expect(await harness.provider.close() == .closed)
+        let reopenedProvider = DesignDatabaseRuntimeProvider(
+            registration: harness.registration, containerProvider: containers,
+            authorizationSubjectScopeID: harness.scope,
+            creationRequestedAuthorization: DesignDatabaseAuthorizationGrantSet([.read]),
+            authorizer: authorizer
+        )
+        let reopened = try await reopenedProvider.open(DesignDatabaseOpenRequest(
+            locator: harness.locator, expectedDatabaseID: handle.databaseID,
+            requiredFeatureCapabilities: DesignCapabilitySet([]),
+            requestedAuthorization: DesignDatabaseAuthorizationGrantSet([.read])
+        ))
+        defer {
+            _ = await reopened.close()
+            _ = await reopenedProvider.close()
+        }
+        let retained = try #require(await reopened.currentRetentionClaim(claimID: claimID))
+        #expect(retained.revision == libraryReceipt.candidateRevision)
+        #expect(retained.ownerSubjectScopeID == harness.scope)
+        #expect(retained.state == .active && retained.generation == 1)
+        let retainedSnapshot = try await reopened.openSnapshot(at: retained.revision)
+        defer { _ = await retainedSnapshot.close() }
+        #expect(try await StandardCellLibraryDesignDatabaseSnapshotReader().readState(
+            from: retainedSnapshot, budget: exactBudget
+        ) == currentLibrary)
+        #expect(await retainedSnapshot.close() == .closed)
+        await authorizer.setReadAllowed(false)
+        do {
+            _ = try await reopened.openSnapshot(at: retained.revision)
+            Issue.record("Revoked library read admission opened a new snapshot.")
+        } catch DesignDatabaseError.unauthorized {}
+        #expect(await reopened.close() == .closed)
+        #expect(await reopenedProvider.close() == .closed)
     }
 
-    private func makeHarness() async throws -> (
+    private func makeHarness(
+        containerProvider: any DesignDatabaseRuntimeContainerProviding,
+        authorizer: any DesignDatabaseAuthorizing
+    ) async throws -> (
         provider: DesignDatabaseRuntimeProvider,
-        handle: any DesignDatabaseHandle
+        handle: any DesignDatabaseHandle,
+        registration: DesignDatabaseRuntimeRegistrationBundle,
+        locator: DesignDatabaseLocator,
+        scope: DesignAuthorizationSubjectScopeID
     ) {
         let registration = try DesignDatabaseRuntimeRegistrationBuilder().build(
             schemaVersion: Schema.Version(1, 0, 0),
@@ -223,14 +351,15 @@ struct StandardCellLibraryRuntimeTests {
         )
         let provider = DesignDatabaseRuntimeProvider(
             registration: registration,
-            containerProvider: StandardCellDatabaseTestContainerProvider(),
+            containerProvider: containerProvider,
             authorizationSubjectScopeID: subjectScopeID,
             creationRequestedAuthorization: DesignDatabaseAuthorizationGrantSet([
                 .read,
                 .proposeCandidate,
                 .inspectOwnOperationOutcome,
+                .retain,
             ]),
-            authorizer: StandardCellDatabaseTestAuthorizer()
+            authorizer: authorizer
         )
         let handle = try await provider.create(
             DesignDatabaseCreateRequest(
@@ -243,7 +372,7 @@ struct StandardCellLibraryRuntimeTests {
                 requestDigest: canonical.requestDigest
             )
         )
-        return (provider, handle)
+        return (provider, handle, registration, locator, subjectScopeID)
     }
 
     private func commitPDK(

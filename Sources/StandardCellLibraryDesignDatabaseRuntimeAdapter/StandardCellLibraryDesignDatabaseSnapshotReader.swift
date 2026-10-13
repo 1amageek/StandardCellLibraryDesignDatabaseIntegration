@@ -54,18 +54,16 @@ public struct StandardCellLibraryDesignDatabaseSnapshotReader:
         budget: StandardCellLibraryReadBudget
     ) async throws -> StandardCellLibraryState? {
         let facetID = try StandardCellLibraryDatabaseFacet.library.designFacetID
-        guard let expectedRoot = snapshot.facetRoots.first(where: {
-            $0.facetID == facetID
-        })?.digest else {
-            return nil
-        }
         guard let runtimeSnapshot = snapshot as? DesignDatabaseRuntimeSnapshot else {
             throw StandardCellLibraryReadError.unsupportedSnapshotImplementation
         }
         return try await runtimeSnapshot.withRuntimeReads(
             maximumReadCount: try budget.runtimeReadCount
         ) { reads in
-            try await StandardCellLibraryDatabaseRuntimeStateReader().read(
+            guard let expectedRoot = snapshot.facetRoots.first(where: {
+                $0.facetID == facetID
+            })?.digest else { return nil }
+            return try await StandardCellLibraryDatabaseRuntimeStateReader().read(
                 expectedRoot: expectedRoot,
                 from: reads,
                 budget: budget
