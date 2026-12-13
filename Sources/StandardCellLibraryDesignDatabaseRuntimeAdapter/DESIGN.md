@@ -15,7 +15,7 @@ retention and snapshot leases. Host owns checked actual-cell source loading.
 | [Package](../../DESIGN.md) | parent | Host integration | Composes schema/Runtime | No portable domain dependency reversal |
 | [Schema](../StandardCellLibraryDesignDatabaseSchema/DESIGN.md) | depends on | Canonical state/pages/plans | Supplies immutable payloads | Preserve v1 persisted identity |
 | [PDK Runtime](../../../PDKDesignDatabaseIntegration/Sources/PDKDesignDatabaseRuntimeAdapter/DESIGN.md) | depends on | Bounded process reader | Validates exact source PDK | Use public contribution/read contracts |
-| [Database](../../../DesignDatabase/DESIGN.md) | depends on | Public Runtime admission and snapshot lifecycle | Owns storage and revision authority | No private storage bypass |
+| [Database](../../../../Foundation/DesignDatabase/DESIGN.md) | depends on | Public Runtime admission and snapshot lifecycle | Owns storage and revision authority | No private storage bypass |
 
 ## Architecture
 ```text

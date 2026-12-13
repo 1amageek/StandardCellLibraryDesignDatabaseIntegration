@@ -2,7 +2,7 @@
 
 ## Purpose and Scope
 
-Host-only domain schema and runtime integration. Parent: [LSI](../DESIGN.md).
+Host-only domain schema and runtime integration. Parent: [LSI](../../DESIGN.md).
 This package owns canonical standard-cell view documents and their exact PDK
 binding, immutable publication and bounded snapshot reading. SwiftPM target
 boundaries are listed in [Package.swift](Package.swift). Children:
@@ -19,13 +19,13 @@ Domain engines own algorithms; DesignDatabase owns storage and publication.
 
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
-| [LSI](../DESIGN.md) | parent | Integration boundary | Defines host composition | Host-only dependencies stay outside portable domains |
+| [LSI](../../DESIGN.md) | parent | Integration boundary | Defines host composition | Host-only dependencies stay outside portable domains |
 | [Schema](Sources/StandardCellLibraryDesignDatabaseSchema/DESIGN.md) | child | Canonical documents and plans | Owns retained view meaning | Persisted identities remain unchanged |
 | [Runtime](Sources/StandardCellLibraryDesignDatabaseRuntimeAdapter/DESIGN.md) | child | Exact readers and invalidation | Owns publication/read integration | Caller owns snapshot lifetime and read budget |
-| [PDKKit](../PDKKit/DESIGN.md) | depends on | Existing public products pinned by Package.swift | Supplies standard view semantics | Agree with the composing host revision |
+| [PDKKit](../../Foundation/PDKKit/DESIGN.md) | depends on | Existing public products pinned by Package.swift | Supplies standard view semantics | Agree with the composing host revision |
 | [PDKDesignDatabaseIntegration](../PDKDesignDatabaseIntegration/DESIGN.md) | depends on | Existing public products pinned by Package.swift | Supplies canonical process facets | Agree with the composing host revision |
-| [DesignDatabase](../DesignDatabase/DESIGN.md) | depends on | Exact revision, facets and runtime contribution | Owns revision/storage authority | Fixed public database API |
-| [Xcircuite](../Xcircuite/DESIGN.md) | used by | Schema and runtime adapter products | Composes host consumers | Resolve exact revisions without overrides |
+| [DesignDatabase](../../Foundation/DesignDatabase/DESIGN.md) | depends on | Exact revision, facets and runtime contribution | Owns revision/storage authority | Fixed public database API |
+| [Xcircuite](../../Platform/Xcircuite/DESIGN.md) | used by | Schema and runtime adapter products | Composes host consumers | Resolve exact revisions without overrides |
 
 ## Architecture
 
@@ -37,14 +37,14 @@ Domain values + exact source facets -> schema/codec/plan
 ## Contracts and Invariants
 
 [Package.swift](Package.swift) retains immutable revisions shared with the composing
-host. PDK identity belongs to [PDKCore](../PDKKit/Sources/PDKCore/Identity/DESIGN.md);
+host. PDK identity belongs to [PDKCore](../../Foundation/PDKKit/Sources/PDKCore/Identity/DESIGN.md);
 this package retains exact source references without inferring identity from
 availability. Existing canonical codecs and source admission own domain state.
 PDK input-only database admission does not become producer-output admission.
 
 ## Verification and Change Impact
 
-The package manifest consumes the [CoreSpice host deployment contract](../CoreSpice/DESIGN.md#responsibilities-and-boundaries) through its exact dependency closure. Changes to that contract require resolution and affected host-product verification.
+The package manifest consumes the [CoreSpice host deployment contract](../../Products/CoreSpice/DESIGN.md#responsibilities-and-boundaries) through its exact dependency closure. Changes to that contract require resolution and affected host-product verification.
 
 Existing schema/runtime tests own domain behavior. The Runtime child owns actual
 public SQLite publication, exact PDK source refusal/invalidation, bounded reads and
