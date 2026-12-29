@@ -1,42 +1,22 @@
 # StandardCellLibraryDesignDatabaseIntegration
 
-Host-only DesignDatabase integration for a coherent standard-cell library bound to an
-exact canonical PDK process root.
+Host-only DesignDatabase integration for coherent standard-cell logic, layout,
+circuit, timing, and source-content views bound to an exact PDK process root.
 
-```mermaid
-flowchart LR
-  Parsed["PDKStandardViewIR"] --> Strip["Remove locator; retain content identity"]
-  Strip --> Library["LEF + mask + SPICE + Liberty"]
-  PDK["Exact base pdk.process root"] --> Read["Bounded PDK snapshot read"]
-  Read --> Validate["PDKManifestViewBindingValidator"]
-  Library --> Validate
-  Validate --> Candidate["standard-cell.library candidate"]
-  Candidate --> Snapshot["Current or typed stale projection"]
-```
+## Responsibility
 
-The canonical `StandardCellLibraryView` preserves parsed logic, layout, circuit, and
-timing semantics plus the exact source `ArtifactReference`; it excludes
-`ArtifactLocator`. Admission requires LEF, GDSII or OASIS, SPICE, and Liberty views,
-checks each source content identity against the exact base PDK state, and reruns the PDK
-domain binding validator through a bounded Runtime read. A digest-only or asset-ID-only
-match is insufficient.
+| This package owns | This package does not own |
+|---|---|
+| `StandardCellLibraryDesignDatabaseSchema`: coherent canonical view binding, validation, and paging | Parsing or authoring LEF/GDS/OASIS/SPICE/Liberty formats |
+| `StandardCellLibraryDesignDatabaseRuntimeAdapter`: exact-base import planning and bounded snapshots | PDK discovery, tool execution, or backend selection |
+| Exact source content and PDK-root binding validation | Workspace policy, approval, promotion, or release |
+| Typed invalidation when an inherited library no longer matches the PDK root | Silent re-import or source substitution |
 
-`PDKDatabaseFacetSourceBinding` fixes the exact base revision and `pdk.process` root.
-Changing the PDK root preserves the inherited library payload but projects a typed
-`StandardCellLibraryFacetInvalidation`. Re-import with a stale root is rejected and
-publishes no candidate.
+Invalid or stale view sets publish no candidate.
 
-The PDK integration and every other package dependency are exact remote releases.
-Local sibling resolution is not part of the production or release contract.
-
-## Build
+## Verification
 
 ```bash
-swift build --target StandardCellLibraryDesignDatabaseSchema --jobs 1
-swift build --target StandardCellLibraryDesignDatabaseRuntimeAdapter --jobs 1
-swift build --target StandardCellLibraryDesignDatabaseIntegrationTests --jobs 1
+swift build --build-tests -j 4 \
+  -Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types
 ```
-
-Schema, runtime, and test targets compile. Migration, Native/WASM/Embedded domain
-qualification, production performance evidence, and the generic multi-domain acceptance
-corpus remain open.
